@@ -33,7 +33,7 @@ jobs:
       - name: Looks good so far, run grading script to determine score...
         run: python3 ./shellAutograder.py | tee ./grading-output.txt
       - name: Copy grade artifact
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v4
         with:
           name: grading-output.txt
           path: ./grading-output.txt
