@@ -1,7 +1,7 @@
 // 
 // tsh - A tiny shell program with job control
 // 
-// <Put your name and login ID here>
+// Alex Chang <inch6134>
 //
 
 using namespace std;
@@ -156,7 +156,7 @@ void eval(char *cmdline)
   // use below to launch a process.
   //
   char *argv[MAXARGS];
-
+  pid_t pid;
   //
   // The 'bg' variable is TRUE if the job should run
   // in background mode or FALSE if it should run in FG
@@ -165,6 +165,25 @@ void eval(char *cmdline)
   if (argv[0] == NULL)  
     return;   /* ignore empty lines */
 
+  // builtin_cmd will run builtin immediately, if not control passed to forked child
+  if(!builtin_cmd(argv)){
+    if((pid = _Fork()) == 0) { // forked child executes user program
+      if(execve(argv[0], argv, environ) < 0) {
+        printf("%s: Command not found.\n", argv[0]);
+        exit(0);
+      }
+    }
+
+    if(!bg) {
+      int status;
+      if(waitpid(pid, &status, 0) < 0) {
+        unix_error("waitfg: waidpid error");
+      }
+    }
+    else {
+      printf("%d %s", pid, cmdline);
+    }
+  }
   return;
 }
 
@@ -180,6 +199,22 @@ void eval(char *cmdline)
 int builtin_cmd(char **argv) 
 {
   string cmd(argv[0]);
+
+  if (cmd == "quit") {
+    exit(0);
+  }
+  if (cmd == "&") {
+    return 1;
+  }
+  if (cmd == "jobs") {
+    exit(0);
+  }
+  if (cmd == "bg") {
+    exit(0);
+  }
+  if (cmd == "fg") {
+    exit(0);
+  }
   return 0;     /* not a builtin command */
 }
 
