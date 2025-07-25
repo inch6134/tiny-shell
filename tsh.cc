@@ -4,6 +4,9 @@
 // Alex Chang <inch6134>
 //
 
+#include <bits/types/idtype_t.h>
+#include <csignal>
+#include <cstdlib>
 using namespace std;
 
 #include <stdio.h>
@@ -165,24 +168,31 @@ void eval(char *cmdline)
   if (argv[0] == NULL)  
     return;   /* ignore empty lines */
 
+  // sigset_t mask;
+
   // builtin_cmd will run builtin immediately, if not control passed to forked child
   if(!builtin_cmd(argv)){
-    if((pid = _Fork()) == 0) { // forked child executes user program
+    // sigprocmask(SIG_BLOCK, &mask, NULL);
+    // setpgid(0, 0);
+
+    // child process
+    if((pid = fork()) == 0) { // forked child executes user program
       if(execve(argv[0], argv, environ) < 0) {
         printf("%s: Command not found.\n", argv[0]);
         exit(0);
       }
     }
 
-    if(!bg) {
-      int status;
-      if(waitpid(pid, &status, 0) < 0) {
-        unix_error("waitfg: waidpid error");
-      }
+    // parent process
+    if(!bg) { // foreground job
+      addjob(jobs, pid, FG, cmdline);
+      waitfg(pid);
     }
-    else {
-      printf("%d %s", pid, cmdline);
+    else { // background job
+      addjob(jobs, pid, BG, cmdline);
+      printf("[%d] (%d) %s", pid2jid(pid), pid, cmdline);
     }
+    // sigprocmask(SIG_UNBLOCK, &mask, NULL);
   }
   return;
 }
@@ -202,19 +212,18 @@ int builtin_cmd(char **argv)
 
   if (cmd == "quit") {
     exit(0);
-  }
+  } // exit tsh
   if (cmd == "&") {
     return 1;
-  }
+  } // ignore singleton '&'
   if (cmd == "jobs") {
-    exit(0);
-  }
-  if (cmd == "bg") {
-    exit(0);
-  }
-  if (cmd == "fg") {
-    exit(0);
-  }
+    listjobs(jobs);
+    return 1;
+  } // list running jobs - from jobs.cc
+  if (cmd == "bg" || cmd == "fg") {
+    do_bgfg(argv);
+    return 1;
+  } // execute do_bgfg
   return 0;     /* not a builtin command */
 }
 
@@ -262,6 +271,19 @@ void do_bgfg(char **argv)
   // your benefit.
   //
   string cmd(argv[0]);
+  const int PID = jobp->pid;
+  if (cmd == "bg") {
+    // do BG builtin
+    jobp->state = BG;
+    kill(-PID, SIGCONT);
+    printf("[%d], (%d), %s", jobp->jid, PID, jobp->cmdline);
+  }
+
+  if (cmd == "fg") {
+    jobp->state = FG;
+    kill(-PID, SIGCONT);
+    waitfg(PID);
+  }
 
   return;
 }
@@ -272,6 +294,13 @@ void do_bgfg(char **argv)
 //
 void waitfg(pid_t pid)
 {
+  // job_t* j = getjobpid(jobs, pid); 
+  //
+  // if(!j) return;
+  //
+  while (pid == fgpid(jobs)) {
+    sleep(1); 
+  }
   return;
 }
 
@@ -291,6 +320,25 @@ void waitfg(pid_t pid)
 //
 void sigchld_handler(int sig) 
 {
+  int status;
+  pid_t pid;
+
+  while((pid = waitpid(-1, &status, WNOHANG | WUNTRACED)) > 0) {
+    if(WIFSTOPPED(status)) {
+      job_t* job = getjobpid(jobs, pid);
+      job->state = ST;
+      printf("Job [%d] (%d) stopped by signal 20\n", job->jid, pid);
+      return;
+    }
+    else if(WIFSIGNALED(status)) {
+      job_t* job = getjobpid(jobs, pid);
+      printf("Job [%d] (%d) terminated by signal 2\n", job->jid, pid);
+      deletejob(jobs, pid);
+    }
+    else {
+      deletejob(jobs, pid);
+    }
+  }
   return;
 }
 
@@ -302,6 +350,10 @@ void sigchld_handler(int sig)
 //
 void sigint_handler(int sig) 
 {
+  pid_t pid = fgpid(jobs);
+  if (pid > 0) {
+    kill(-pid, sig);
+  }
   return;
 }
 
@@ -313,6 +365,10 @@ void sigint_handler(int sig)
 //
 void sigtstp_handler(int sig) 
 {
+  pid_t pid = fgpid(jobs);
+  if (pid > 0) {
+    kill(-pid, sig); 
+  }
   return;
 }
 
