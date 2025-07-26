@@ -328,6 +328,7 @@ void sigchld_handler(int sig)
   int status;
   pid_t pid;
   job_t* job;
+  int old_errno = errno;
 
   // Reap all available zombie children
   while((pid = waitpid(-1, &status, WNOHANG | WUNTRACED)) > 0) {
@@ -335,19 +336,20 @@ void sigchld_handler(int sig)
     if (job == NULL) continue; //skip if job not found
     
     if(WIFSTOPPED(status)) { //stopped by signal
+      int sig = WSTOPSIG(status);
+      printf("Job [%d] (%d) stopped by signal %d\n", job->jid, pid, sig);
       job->state = ST;
-      // int sig = WSTOPSIG(status);
-      // printf("Job [%d] (%d) stopped by signal %d\n", job->jid, pid, sig);
     }
     else if(WIFSIGNALED(status)) { //terminated by signal
-      // int sig = WTERMSIG(status);
-      // printf("Job [%d] (%d) terminated by signal %d\n", job->jid, pid, sig);
+      int sig = WTERMSIG(status);
+      printf("Job [%d] (%d) terminated by signal %d\n", job->jid, pid, sig);
       deletejob(jobs, pid);
     }
     else if(WIFEXITED(status)) { // normal exit
       deletejob(jobs, pid);
     }
   }
+  errno = old_errno;
   return;
 }
 
@@ -362,7 +364,7 @@ void sigint_handler(int sig)
   pid_t pid = fgpid(jobs);
   if (pid > 0) {
     kill(-pid, sig);
-    printf("Job [%d] (%d) terminated by signal 2\n", pid2jid(pid), pid);
+    // printf("Job [%d] (%d) terminated by signal 2\n", pid2jid(pid), pid);
   }
   return;
 }
@@ -376,11 +378,11 @@ void sigint_handler(int sig)
 void sigtstp_handler(int sig) 
 {
   pid_t pid = fgpid(jobs);
-  job_t* j = getjobpid(jobs, pid); 
-  if (pid > 0 && j != NULL) {
+  // job_t* j = getjobpid(jobs, pid); 
+  if (pid > 0){ //&& j != NULL) {
     kill(-pid, sig); 
-    j->state = ST;
-    printf("Job [%d] (%d) stopped by signal %d\n", pid2jid(pid), pid, sig);
+    // j->state = ST;
+    // printf("Job [%d] (%d) stopped by signal %d\n", pid2jid(pid), pid, sig);
   }
   return;
 }
