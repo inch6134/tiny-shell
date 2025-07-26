@@ -4,7 +4,7 @@
 // Alex Chang <inch6134>
 //
 
-#include <bits/types/idtype_t.h>
+// #include <bits/types/idtype_t.h>
 #include <csignal>
 #include <cstdlib>
 using namespace std;
